@@ -15,7 +15,7 @@ css/docs.css                     Site fonts and colours for the documentation
 js/site.js                       Navigation and clipboard controls
 js/home.js                       Homepage conversation switcher and scroll reveals
 assistant/                       Desktop app page, gallery and real screenshots
-code/                            RoomKit Code page and real terminal captures
+code/                            RoomKit Code page and desktop and terminal screenshots
 examples/first_conversation.py   Downloadable, runnable framework example
 blog/                            Articles, using css/blog.css, css/shell.css and js/site.js
 docs-theme/                      Website build of the docs: mkdocs.yml and the header/footer override
@@ -56,9 +56,10 @@ Its complete Python example uses a scripted AI provider, requires Python 3.12+
 and `pip install roomkit`, and runs without an API key. The displayed code is
 explicitly an excerpt of that download.
 
-Both pages remain readable without JavaScript. The switchers support arrow keys,
-Home and End; navigation supports Escape; install/run commands have copy controls.
-The app gallery offers light/dark captures and links to full-size images.
+The landing pages remain readable without JavaScript. The Code screenshot
+selector uses native radio buttons and supports arrow keys. The homepage and
+Assistant switchers also support Home and End. Navigation supports Escape,
+and launch commands have copy controls.
 
 ## RoomKit Assistant release and screenshots
 
@@ -84,20 +85,22 @@ Keep `assistant/screenshot.png`: an older blog post references that historical i
 
 ## RoomKit Code screenshots
 
-The captures come from the real binary on a small demo project: the tools, the files,
-the test run and the delegated review are real, and a local server scripts the replies
-of the Code agent and of the Review agent it delegates to. The script needs no account,
-key or network, and uses a throwaway home and state directory. Block characters (the
-logo and the welcome wordmark) are drawn as solid cells, as a terminal draws them:
+The desktop and terminal captures show the same local conversation in the
+[v0.7.1 release](https://github.com/roomkit-live/roomkit-code/releases/tag/v0.7.1).
+The desktop view shows the diagnosis of a failing invoice test. The terminal
+resumes that conversation, approves the edit and runs the test. The model
+replies are scripted. File reads, edits and test results come from the binary.
+
+To reproduce them on Linux, install the combined release, keep the matching
+`roomkit-code` source beside this repository and run the following from the
+website checkout. The capture uses a temporary home, a loopback model fixture,
+Xvfb, xdotool, ImageMagick and Chrome.
 
 ```bash
-uv run --no-project --with pyte --with playwright python \
-    scripts/capture-code-screens.py ../roomkit-code/target/release/roomkit-code code/screenshots
+xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- \
+    uv run --no-project --with pyte --with playwright python \
+    scripts/capture-code-screens.py "$(command -v roomkit-code)" code/screenshots
 ```
-
-The page's install commands need a public `roomkit-code` release. Publish `roomkit-code`,
-`roomkit-rs` and `roomkit-auth` and that release before deploying `/code/` and the Rust
-mentions on the homepage: until then their links lead nowhere for a visitor.
 
 ## Deployment
 

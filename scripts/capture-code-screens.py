@@ -1,32 +1,17 @@
 #!/usr/bin/env python3
-"""Capture the RoomKit Code screenshots shown on /code/.
+"""Capture the desktop and terminal views of one local invoice-rounding session.
 
-Drives the real roomkit-code binary in a pseudo-terminal against a demo project
-with a failing test. The tools really run: the files, the diff and the test
-output are real. Only the model is scripted, by a local Chat Completions server,
-so no account, key or network is needed. HOME and the state directory are
-throwaway, so no local profile or conversation can reach a capture.
-
-    uv run --no-project --with pyte --with playwright python \
-        scripts/capture-code-screens.py ../roomkit-code/target/release/roomkit-code code/screenshots
-
-CAPTURE_DEBUG=<dir> also writes each screen as text and the first model request
-there; CAPTURE_TMP=<dir> holds the throwaway project and state.
-
-Screens are rendered from the emulator with DejaVu Sans Mono, as roomkit-tui's
-own scripts/screenshot.py does, then photographed with the system Chrome. Block
-characters are drawn as solid cells, as a terminal draws them.
+Run on Linux under Xvfb. See the website README for dependencies and the command.
+Only the model replies are scripted. Code reads the files, applies the edit after
+approval, and runs the test. Both interfaces open the same isolated state.
 """
 
 import errno
 import fcntl
 import html
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
 import os
 from pathlib import Path
 import pty
-import re
 import select
 import shutil
 import struct
@@ -34,189 +19,57 @@ import subprocess
 import sys
 import tempfile
 import termios
-import threading
 import time
 
 import pyte
 from playwright.sync_api import sync_playwright
 
-COLS, ROWS = 132, 34
-CHROME = "/usr/bin/google-chrome"
-MODEL = "scripted-demo"
+COLS, ROWS = 128, 38
 SESSION = "invoice-rounding"
-# The project really lives in a throwaway directory. The header shows what a
-# person would see for their own project instead of that long temporary path.
-SHOWN_WORKSPACE = f"~/invoices-app · {SESSION}"
-
-TOTALS = '''\"\"\"Invoice totals.\"\"\"
-
-from decimal import ROUND_HALF_UP, Decimal
-
-
-def to_cents(amount):
-    return round(amount, 2)
-
-
-def invoice_total(lines, tax_rate):
-    subtotal = sum(line["quantity"] * line["unit_price"] for line in lines)
-    return to_cents(subtotal * (1 + tax_rate))
-'''
-
-TEST = '''import unittest
-
-from invoices.totals import invoice_total
-
-
-class InvoiceTotal(unittest.TestCase):
-    def test_rounds_half_cents_up(self):
-        lines = [{"quantity": 1, "unit_price": 1.005}]
-        self.assertEqual(invoice_total(lines, 0), 1.01)
-
-
-if __name__ == "__main__":
-    unittest.main()
-'''
-
-PLAN_STEPS = [
-    {"step_id": "rounding", "description": "Round half cents up with Decimal", "status": "pending"},
-    {"step_id": "tests", "description": "Run the test suite", "status": "pending"},
-]
-TEST_COMMAND = "python3 -m unittest discover -s tests -t . 2>&1"
-
-
-def call(name, intent=None, **arguments):
-    # Only some tools ask the model for a public intent (shell, processes,
-    # delegation, MCP); the others are described from their arguments.
-    if intent is not None:
-        arguments = {"_roomkit_intent": intent, **arguments}
-    return {"name": name, "arguments": arguments}
-
-
-def complete_plan(body):
-    # The plan's identifier and revision come from the plan tool's own result.
-    results = "\n".join(
-        str(message.get("content")) for message in body["messages"] if message["role"] == "tool"
-    )
-    plan_id = re.findall(r'"plan_id"\s*:\s*"([^"]+)"', results)[-1]
-    revision = int(re.findall(r'"revision"\s*:\s*(\d+)', results)[-1])
-    steps = [{**step, "status": "completed"} for step in PLAN_STEPS]
-    return call("plan_update", plan_id=plan_id, expected_revision=revision, steps=steps)
-
-
-REVIEW_TASK = ("Review the change to to_cents in invoices/totals.py: does it round half "
-               "cents up for every amount, refunds included?")
-
-# One entry per model request of the Code agent, in order: text to stream,
-# then tool calls.
-SCRIPT = [
-    ("I'll start with the failing test and the code it covers.",
-     [call("read", path="tests/test_totals.py"),
-      call("read", path="invoices/totals.py")]),
-    ("`round()` works on binary floats, so 1.005 is stored just below the half "
-     "cent and rounds down. I'll save a plan for the fix.",
-     [call("plan_create",
-           title="Fix invoice rounding",
-           objective="Invoice totals round half cents up, as the test expects.",
-           steps=PLAN_STEPS)]),
-    ("The plan is saved. Nothing has changed yet: switch to Ask and I'll apply it.", []),
-    ("Applying the plan.",
-     [call("edit", path="invoices/totals.py",
-           old_text="    return round(amount, 2)",
-           new_text='    return float(Decimal(str(amount)).quantize(Decimal("0.01"), ROUND_HALF_UP))')]),
-    ("Now the test suite.",
-     [call("shell", "Run the test suite", command=TEST_COMMAND)]),
-    ("All green. I'll close the plan.", [complete_plan]),
-    ("The test passes. `to_cents` now rounds half up with `Decimal`, so 1.005 gives "
-     "1.01. Only `invoices/totals.py` changed.", []),
-    ("I'll hand the review to the Review agent.",
-     [call("delegate_task", "Ask Review to check the rounding change", agent="review",
-           task=REVIEW_TASK, context={"files": ["invoices/totals.py", "tests/test_totals.py"]})]),
-    ("Review is reading the change. I'll pass on what it finds.", []),
-    ("Review agrees with the fix: 1.005 and 2.675 now round up. It notes that a "
-     "refund of -1.005 gives -1.01, away from zero. Should I add a test for refunds?", []),
-]
-
-# The Review agent's requests, in its own conversation.
-REVIEW_SCRIPT = [
-    ("Reading the change and where it is used.",
-     [call("read", path="invoices/totals.py"),
-      call("grep", pattern="to_cents", path=".")]),
-    ("The change is right. `Decimal(str(amount))` keeps 1.005 and 2.675 exact, and "
-     "`ROUND_HALF_UP` rounds them up. A refund of -1.005 gives -1.01: half cents "
-     "round away from zero. No test covers refunds yet.", []),
-]
-
-REVIEW_AGENT = {
-    "id": "review", "label": "Review",
-    "instructions": "Review changes. Read, never edit.",
-    "tools": ["code_outline", "list", "glob", "grep", "read", "diff"],
-}
-
-
-class Model(BaseHTTPRequestHandler):
-    """Streams the script as OpenAI-compatible chat completion chunks."""
-
-    requests = []
-    review_requests = []
-    lock = threading.Lock()
-
-    def log_message(self, *args):
-        pass
-
-    @classmethod
-    def next_reply(cls, body):
-        # The Review agent works in a conversation of its own, opened by the task.
-        first_user = next(
-            (str(m.get("content")) for m in body["messages"] if m["role"] == "user"), "")
-        with cls.lock:
-            if REVIEW_TASK in first_user:
-                cls.review_requests.append(body)
-                tag, index, script = "review", len(cls.review_requests) - 1, REVIEW_SCRIPT
-            else:
-                cls.requests.append(body)
-                tag, index, script = "code", len(cls.requests) - 1, SCRIPT
-        return f"{tag}-{index}", index, script[min(index, len(script) - 1)]
-
-    def send_chunk(self, payload):
-        self.wfile.write(b"data: " + json.dumps(payload).encode() + b"\n\n")
-        self.wfile.flush()
-
-    def delta(self, delta, finish=None):
-        self.send_chunk({"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
-
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        call_id, index, (text, calls) = Model.next_reply(body)
-        calls = [tool(body) if callable(tool) else tool for tool in calls]
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.end_headers()
-        for word in text.split(" "):
-            self.delta({"content": word + " "})
-            time.sleep(0.05)
-        for position, tool in enumerate(calls):
-            self.delta({"tool_calls": [{
-                "index": position, "id": f"call-{call_id}-{position}", "type": "function",
-                "function": {"name": tool["name"], "arguments": json.dumps(tool["arguments"])},
-            }]})
-        self.delta({}, "tool_calls" if calls else "stop")
-        self.send_chunk({"choices": [], "usage": {
-            "prompt_tokens": 15412 + 1317 * index, "completion_tokens": 96 + 43 * index,
-        }})
-        self.wfile.write(b"data: [DONE]\n\n")
-        self.wfile.flush()
+QUESTION = "Why does a $1.005 invoice round down to $1.00?"
+FOLLOW_UP = "Apply the fix and run the regression test."
+ANSWER = (
+    "The test expects **$1.01**. The float for `1.005` sits just below the half-cent "
+    "boundary, so `round(amount, 2)` rounds down.\n\n"
+    "Convert the amount to a decimal first, then round half up."
+)
+RESULT = "The regression test passes. A $1.005 invoice now rounds to $1.01."
+TEST_COMMAND = "python3 -B -m unittest discover -v"
+OLD = "return round(amount, 2)"
+NEW = 'return float(Decimal(str(amount)).quantize(Decimal("0.01"), ROUND_HALF_UP))'
 
 
 def make_project(root):
-    project = root / "invoices-app"
-    (project / "invoices").mkdir(parents=True)
-    (project / "tests").mkdir()
-    (project / "invoices" / "__init__.py").write_text("")
-    (project / "tests" / "__init__.py").write_text("")
-    (project / "invoices" / "totals.py").write_text(TOTALS)
-    (project / "tests" / "test_totals.py").write_text(TEST)
-    (project / ".gitignore").write_text("__pycache__/\n")
+    project = root / "invoices"
+    project.mkdir()
+    (project / "totals.py").write_text(
+        "from decimal import Decimal, ROUND_HALF_UP\n\n\n"
+        "def invoice_total(amount):\n"
+        f"    {OLD}\n"
+    )
+    (project / "test_totals.py").write_text(
+        "from unittest import TestCase\nfrom totals import invoice_total\n\n\n"
+        "class InvoiceTest(TestCase):\n"
+        "    def test_round_half_cents_up(self):\n"
+        "        self.assertEqual(invoice_total(1.005), 1.01)\n"
+    )
     return project
+
+
+def demo_model():
+    # Reuse the matching release's loopback provider used by the frontend checks.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "roomkit-code/scripts"))
+    from fixture_model import Model
+
+    return Model([
+        ("read", {"path": "test_totals.py", "_roomkit_intent": "Read the regression test"}),
+        ("read", {"path": "totals.py", "_roomkit_intent": "Find the rounding rule"}),
+        ANSWER,
+        ("edit", {"path": "totals.py", "old_text": OLD, "new_text": NEW,
+                  "_roomkit_intent": "Round half cents up"}),
+        ("shell", {"command": TEST_COMMAND, "_roomkit_intent": "Run the regression test"}),
+        RESULT,
+    ], models=["demo-model"], usage={"prompt_tokens": 15402, "completion_tokens": 102})
 
 
 class Terminal:
@@ -271,6 +124,9 @@ class Terminal:
             self.process.wait(timeout=5)
         except subprocess.TimeoutExpired:
             self.process.kill()
+            self.process.wait()
+        finally:
+            os.close(self.master)
 
 
 COLORS = {
@@ -356,137 +212,91 @@ def row_html(screen, y):
     return f'<div class="row">{"".join(parts)}</div>'
 
 
-def show_clean_workspace(screen, project):
-    prefix = str(project)[:16]
-    for y in range(ROWS):
-        text = "".join(screen.buffer[y][x].data for x in range(COLS))
-        start = text.find(prefix)
-        if start < 0:
-            continue
-        end = text.index("│", start) if "│" in text[start:] else COLS
-        style = screen.buffer[y][start]
-        for x in range(start, end):
-            position = x - start
-            data = SHOWN_WORKSPACE[position] if position < len(SHOWN_WORKSPACE) else " "
-            screen.buffer[y][x] = style._replace(data=data)
-
-
 def screen_html(screen):
     rows = "".join(row_html(screen, y) for y in range(ROWS))
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{{margin:0;background:#0f172a}}
 .window{{display:inline-block;background:#{DEFAULT_BG}}}
-.bar{{height:30px;background:#20202a;display:flex;align-items:center;padding:0 12px;gap:8px}}
-.dot{{width:12px;height:12px;border-radius:50%}}
 .screen{{padding:10px 14px 14px;font:14.949px/18px 'DejaVu Sans Mono',monospace;white-space:pre}}
 .row{{position:relative;width:{COLS * CELL}px;height:18px}}
 .row span{{position:absolute;top:0;height:18px}}
 </style></head><body><div class="window">
-<div class="bar"><span class="dot" style="background:#ff5f57"></span>
-<span class="dot" style="background:#febc2e"></span>
-<span class="dot" style="background:#28c840"></span></div>
+
 <div class="screen">{rows}</div></div></body></html>"""
 
 
-def scenario(terminal, shoot):
-    terminal.wait_for("Plan", 20)
-    terminal.pump(1)
-    shoot("welcome")
-
-    terminal.say("/tools")
-    terminal.wait_for("code_outline", 10)
-    shoot("tools")
-    terminal.send(b"\x1b", 0.8)
-
-    terminal.say("The invoice test fails. Find out why and plan the fix.")
-    terminal.wait_for("switch to Ask", 30)
-    shoot("plan")
-
-    # Shift+Tab goes from Plan to Yolo, then to Ask.
-    terminal.send(b"\x1b[Z", 0.6)
-    terminal.send(b"\x1b[Z", 0.6)
-    terminal.wait_for("[Ask]", 5)
-    terminal.say("Apply the plan.")
-    terminal.wait_for("Ctrl+Y", 30)
-    shoot("approval")
-
-    terminal.send(b"\x19", 0.5)
-    terminal.wait_for("Ctrl+Y", 30)
-    terminal.send(b"\x19", 0.5)
-    terminal.wait_for("Execution Completed", 30)
-    shoot("done")
-
-    terminal.say("Ask Review to look over the change.")
-    terminal.wait_for("add a test for refunds", 60)
-    shoot("delegate")
+def capture_desktop(command, env, output):
+    gui = subprocess.Popen([*command, "--gui", "--mode", "plan"], env=env)
+    try:
+        window = subprocess.check_output(
+            ["xdotool", "search", "--sync", "--onlyvisible", "--all", "--pid",
+             str(gui.pid), "--name", "^RoomKit Code$"],
+            timeout=30, text=True,
+        ).splitlines()[0]
+        subprocess.run(["xdotool", "windowmove", window, "0", "0", "windowsize",
+                        window, "1180", "708"], check=True)
+        time.sleep(1)
+        # Expand the saved tool group to show the test and the implementation.
+        subprocess.run(["xdotool", "mousemove", "--window", window, "465", "149",
+                        "click", "1", "mousemove", "0", "0"], check=True)
+        time.sleep(2)
+        subprocess.run(["import", "-window", window, "-strip", str(output)], check=True)
+    finally:
+        gui.terminate()
+        gui.wait(timeout=10)
 
 
-def add_review_agent(state):
-    # A project's agents live in its own file; the Review agent copies the
-    # connection and model of the Code agent the first launch created.
-    (path,) = state.glob("projects/*/agents.json")
-    profiles = json.loads(path.read_text())
-    code = profiles["agents"]["code"]
-    profiles["agents"]["review"] = {**code, **REVIEW_AGENT, "skills": [], "mcp": {}}
-    path.write_text(json.dumps(profiles, indent=2))
+def capture_terminal(command, env, output):
+    terminal = Terminal([*command, "--mode", "ask"], env)
+    try:
+        terminal.wait_for("The test expects")
+        terminal.say(FOLLOW_UP)
+        terminal.wait_for("Ctrl+Y")
+        terminal.send(b"\x19")
+        terminal.wait_for("Run the regression test")
+        terminal.send(b"\x19")
+        terminal.wait_for("now rounds to")
+        assert "exit 0" in terminal.text()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=shutil.which("google-chrome"))
+            page = browser.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=2)
+            page.set_content(screen_html(terminal.screen))
+            page.locator(".window").screenshot(path=str(output))
+            browser.close()
+    finally:
+        terminal.close()
 
 
 def main():
-    binary, out_dir = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    # The screens as text and the first model request, to check a capture,
-    # go elsewhere than the published images, and only when asked.
-    debug_dir = os.environ.get("CAPTURE_DEBUG")
-    if debug_dir:
-        debug_dir = Path(debug_dir).resolve()
-        debug_dir.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="roomkit-code-capture-", dir=os.environ.get("CAPTURE_TMP")))
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    home = root / "home"
-    home.mkdir()
-    project = make_project(home)
-    env = {
-        "HOME": str(home), "PATH": os.environ["PATH"], "LANG": "C.UTF-8",
-        "TERM": "xterm-256color", "COLORTERM": "truecolor",
-        "ROOMKIT_NO_UPDATE_CHECK": "true",
-    }
-    command = [
-        str(binary), str(project), "--state-dir", str(root / "state"),
-        "--base-url", f"http://127.0.0.1:{server.server_port}/v1", "--model", MODEL,
-        "--mode", "plan", "--session", SESSION, "--context-window", "200000",
-        "--no-animations", "--no-terminal-status", "--no-herdr",
-        "--color", "always", "--theme", "dark",
-    ]
-    first = Terminal(command, env)
-    first.wait_for("Plan", 20)
-    first.close()
-    add_review_agent(root / "state")
-    terminal = Terminal(command, env)
-    try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=CHROME)
-            page = browser.new_context(
-                viewport={"width": 1300, "height": 800}, device_scale_factor=2,
-            ).new_page()
-
-            def shoot(name):
-                show_clean_workspace(terminal.screen, project)
-                if debug_dir:
-                    (debug_dir / f"{name}.txt").write_text(terminal.text())
-                page.set_content(screen_html(terminal.screen))
-                page.locator(".window").screenshot(path=str(out_dir / f"{name}.png"))
-                print("captured", name)
-
-            scenario(terminal, shoot)
-            browser.close()
-        print("model requests:", len(Model.requests), "+ review:", len(Model.review_requests))
-    finally:
-        if debug_dir and Model.requests:
-            (debug_dir / "first-request.json").write_text(json.dumps(Model.requests[0], indent=1))
-        terminal.close()
-        server.shutdown()
-        shutil.rmtree(root, ignore_errors=True)
+    binary, output = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="demo-") as directory:
+        root = Path(directory)
+        project = make_project(root)
+        env = {key: os.environ[key] for key in (
+            "PATH", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR",
+        ) if key in os.environ}
+        env.update(HOME=directory, LANG="C.UTF-8", TERM="xterm-256color", COLORTERM="truecolor")
+        before = subprocess.run(TEST_COMMAND.split(), cwd=project, env=env, capture_output=True)
+        assert before.returncode == 1 and b"1.0 != 1.01" in before.stderr
+        model = demo_model()
+        try:
+            command = [
+                str(binary), str(project), "--session", SESSION, "--state-dir", str(root / "state"),
+                "--base-url", model.url, "--model", "demo-model", "--context-window", "64000",
+                "--no-auto-title", "--no-update-check", "--no-herdr", "--no-terminal-status",
+                "--no-animations",
+            ]
+            subprocess.run([*command, "--mode", "plan", "--prompt", QUESTION], env=env, check=True)
+            desktop = root / "desktop-invoice.png"
+            terminal = root / "terminal-invoice.png"
+            capture_desktop(command, env, desktop)
+            capture_terminal(command, env, terminal)
+            subprocess.run(TEST_COMMAND.split(), cwd=project, env=env, check=True)
+            for screenshot in (desktop, terminal):
+                shutil.copyfile(screenshot, output / screenshot.name)
+        finally:
+            model.close()
 
 
 if __name__ == "__main__":
