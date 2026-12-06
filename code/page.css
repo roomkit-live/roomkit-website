@@ -47,13 +47,13 @@
 .code-preview a:is(:hover, :focus-visible) .code-expand { background: var(--blue); }
 .code-preview figcaption { padding: 12px 3px; font-size: 13px; line-height: 1.5; color: #cbd5e1; }
 
-.code-workflow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 40px 58px; border-top: 1px solid var(--line); }
+.code-workflow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 40px 58px; border-top: 1px solid var(--line); }
 .code-workflow > div { padding-inline: clamp(22px, 3vw, 44px); }
 .code-workflow > div:first-child { padding-left: 0; }
 .code-workflow > div:last-child { padding-right: 0; }
 .code-workflow > div + div { border-left: 1px solid var(--line); }
-.code-workflow h2 { font-size: clamp(23px, 2.15vw, 31px); letter-spacing: -.045em; }
-.code-workflow p, .code-review p, .code-install-layout p { margin-top: 14px; color: #cbd5e1; font-size: 15px; line-height: 1.75; }
+.code-workflow h2, .code-feature-grid h3 { font-size: clamp(23px, 2.15vw, 31px); letter-spacing: -.045em; }
+.code-workflow p, .code-review p, .code-feature-grid p, .code-install-layout p { margin-top: 14px; color: #cbd5e1; font-size: 15px; line-height: 1.75; }
 .code-workflow kbd, .code-install code { font: .91em var(--mono); }
 .code-workflow kbd { white-space: nowrap; }
 
@@ -67,9 +67,24 @@
 .python-keyword { color: #c4b5fd; }
 .python-number { color: #a5f3fc; }
 
+.code-features, .code-parts { padding-block: clamp(38px, 5vw, 64px); border-top: 1px solid var(--line); }
+.code-feature-grid, .code-parts .project-list { margin-top: 32px; }
+.code-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.code-feature-grid article { padding: clamp(18px, 2vw, 28px); background: #141f32; border: 1px solid var(--line); border-radius: 12px; }
+.code-feature-grid code { font: .91em var(--mono); white-space: nowrap; }
+@media (min-width: 541px) {
+    .code-parts .project { grid-template-rows: auto auto 1fr auto; }
+    .code-parts .project-arrow { grid-column: 2; }
+}
+@media (min-width: 1101px) {
+    .code-parts .project-list { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 .code-install { background: #121e34; border-block: 1px solid var(--line); }
 .code-review, .code-install-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: clamp(30px, 7vw, 100px); padding-block: 64px; }
-.code-review h2, .code-install h2 { font-size: clamp(36px, 3.6vw, 50px); }
+.code-review h2, .code-features h2, .code-parts h2, .code-install h2 { font-size: clamp(36px, 3.6vw, 50px); }
+.code-installer { margin-top: 16px; font-size: 14px; }
+.code-installer summary { cursor: pointer; }
+.code-installer code { white-space: pre-wrap; }
 .code-install .code-actions { margin-top: 20px; }
 .code-launch { min-width: 0; padding: 22px 26px; border: 1px solid var(--line); border-radius: 12px; background: var(--navy); }
 .code-launch h3 { margin-bottom: 10px; font-size: 20px; }
@@ -80,6 +95,7 @@
 .code-faq { padding-block: clamp(38px, 6vw, 80px); }
 @media (max-width: 960px) {
     .code-hero { grid-template-columns: 1fr; gap: 30px; padding-block: 44px; }
+    .code-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .code-review, .code-install-layout { gap: 28px; }
 }
 @media (max-width: 760px) {
@@ -91,6 +107,7 @@
     .code-review, .code-install-layout { padding-block: 38px; }
 }
 @media (max-width: 540px) {
+    .code-feature-grid { grid-template-columns: 1fr; }
     .code-hero { padding-top: 30px; }
     .code-lead { font-size: 17px; margin-top: 15px; }
     .code-actions { gap: 14px 20px; margin-top: 22px; }

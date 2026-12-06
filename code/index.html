@@ -10,7 +10,7 @@
     <link rel="preload" href="/css/fonts/space-grotesk-500-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/shell.css?v=631c9c1b4812">
     <link rel="stylesheet" href="/css/site.css?v=4eaa3ad8d520">
-    <link rel="stylesheet" href="/code/page.css?v=4ab0a92275e0">
+    <link rel="stylesheet" href="/code/page.css?v=c4ee0946b28d">
     <script src="/js/site.js?v=e82daae15ed8" defer></script>
     <link rel="canonical" href="https://www.roomkit.live/code/">
     <meta property="og:title" content="RoomKit Code — A coding agent for desktop and terminal">
@@ -110,10 +110,6 @@
                 <h2>Review the change</h2>
                 <p>Use Plan mode to investigate. Switch to Ask to see the edit before it touches a file and approve the command that runs the tests.</p>
             </div>
-            <div>
-                <h2>Choose your model</h2>
-                <p>Pick a local model in the app. RoomKit Code sets up llama.cpp automatically on first use. On supported Apple Silicon Macs, Uzu is built in. You can also connect to Anthropic or Gemini.</p>
-            </div>
         </section>
 
         <section class="code-review shell" id="agent-review" aria-labelledby="review-title">
@@ -130,11 +126,62 @@
             </figure>
         </section>
 
+        <section class="code-features shell" id="project-rules" aria-labelledby="features-title">
+            <h2 id="features-title">Your model.<br>Your project’s rules.</h2>
+            <div class="code-feature-grid">
+                <article><h3>Choose your model</h3><p>RoomKit Code sets up llama.cpp on first use and includes Uzu on supported Apple Silicon Macs. You can also connect Anthropic, Gemini or an OpenAI-compatible endpoint.</p></article>
+                <article><h3>Your instructions</h3><p>Put shared conventions in <code>AGENTS.md</code>, such as “Add a refund test whenever rounding changes.” Enable a review skill for the agent that needs it.</p></article>
+                <article><h3>MCP and hooks</h3><p>Connect an MCP server to give an agent project tools. Use a command hook to run a check before or after a tool call.</p></article>
+                <article><h3>Sessions that last</h3><p>Reopen the project’s saved conversations with <code>/resume</code>. Use <code>/compact</code> to summarize a long thread before continuing.</p></article>
+                <article><h3>Scripts and CI</h3><p>Send a single request with <code>--prompt</code>. Add <code>--json</code> when a script needs to read the events as JSON lines.</p></article>
+                <article><h3>You stay in the loop</h3><p>Send a follow-up while the agent works, or press Esc to interrupt it. The sidebar shows which files changed and how much context the conversation uses.</p></article>
+            </div>
+        </section>
+
+        <section class="code-parts shell" id="components" aria-labelledby="parts-title">
+            <h2 id="parts-title">Built from parts<br>you can reuse.</h2>
+            <div class="project-list project-list-blocks">
+                <a class="project" href="https://github.com/roomkit-live/roomkit-rs">
+                    <span class="project-icon project-icon-ui" aria-hidden="true"><svg><use href="#roomkit-mark"/></svg></span>
+                    <h3>RoomKit in Rust</h3><p>The conversation engine for agents, providers and message history.</p>
+                    <svg class="project-arrow" aria-hidden="true"><use href="#arrow-up"/></svg>
+                </a>
+                <a class="project" href="https://github.com/roomkit-live/roomkit-tools">
+                    <span class="project-icon project-icon-tools" aria-hidden="true">fn</span>
+                    <h3>RoomKit Tools</h3><p>File, code and shell tools for agents, with Rust and Python APIs.</p>
+                    <svg class="project-arrow" aria-hidden="true"><use href="#arrow-up"/></svg>
+                </a>
+                <a class="project" href="https://github.com/roomkit-live/roomkit-tui">
+                    <span class="project-icon project-icon-tui" aria-hidden="true"><svg><use href="#terminal-icon"/></svg></span>
+                    <h3>RoomKit TUI</h3><p>A terminal conversation interface you can embed in your own app.</p>
+                    <svg class="project-arrow" aria-hidden="true"><use href="#arrow-up"/></svg>
+                </a>
+                <a class="project" href="https://github.com/roomkit-live/roomkit-gui">
+                    <span class="project-icon project-icon-code" aria-hidden="true"><svg><use href="#desktop-icon"/></svg></span>
+                    <h3>RoomKit GUI</h3><p>The native desktop conversation view used by RoomKit Code.</p>
+                    <svg class="project-arrow" aria-hidden="true"><use href="#arrow-up"/></svg>
+                </a>
+                <a class="project" href="https://github.com/roomkit-live/roomkit-auth">
+                    <span class="project-icon project-icon-sandbox" aria-hidden="true">id</span>
+                    <h3>RoomKit Auth</h3><p>Sign-in, credential storage and token renewal.</p>
+                    <svg class="project-arrow" aria-hidden="true"><use href="#arrow-up"/></svg>
+                </a>
+            </div>
+        </section>
+
         <section class="code-install" id="install" aria-labelledby="install-title">
             <div class="shell code-install-layout">
                 <div>
-                    <h2 id="install-title">Open your project</h2>
+                    <h2 id="install-title">Install it.<br>Open a project.</h2>
                     <p>One download includes the desktop app and the terminal interface. Install <code>minisign</code>, then follow the installer instructions for Linux or macOS.</p>
+                    <details class="code-installer">
+                        <summary>Show installer commands</summary>
+                        <div class="quickstart-command"><code id="install-commands">roomkit_install_dir=$(mktemp -d) &amp;&amp;
+curl --proto '=https' --proto-redir '=https' -fsSL \
+  https://github.com/roomkit-live/roomkit-code/releases/latest/download/install.sh \
+  -o "$roomkit_install_dir/install.sh" &amp;&amp;
+  sh "$roomkit_install_dir/install.sh"</code><button type="button" class="copy-button" data-copy-target="#install-commands" aria-label="Copy installer commands" hidden><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+                    </details>
                     <div class="code-actions">
                         <a class="button button-blue" href="https://github.com/roomkit-live/roomkit-code#install">Installation instructions <svg aria-hidden="true"><use href="#arrow-up"/></svg></a>
                         <a class="text-link" href="https://github.com/roomkit-live/roomkit-code/releases/latest">Release downloads <svg aria-hidden="true"><use href="#arrow-up"/></svg></a>
@@ -177,6 +224,20 @@
                     <summary>Can I use RoomKit Code in my editor?</summary>
                     <p>Editors that support the Agent Client Protocol (ACP), including Zed, can launch <code>roomkit-code --acp</code>. You can follow tool calls and approve changes in the editor’s agent panel. <a href="https://github.com/roomkit-live/roomkit-code/blob/main/USER_GUIDE.md#acp-editors">Set it up in Zed</a>.</p>
                 </details>
+            </div>
+        </section>
+
+        <section class="closing" aria-labelledby="closing-title">
+            <div class="shell closing-inner">
+                <div>
+                    <h2 id="closing-title">Try it on<br><span>your own project.</span></h2>
+                    <p class="closing-description">Start in Plan mode and ask which tests cover a function you want to change.</p>
+                    <div class="closing-actions">
+                        <a class="button button-light" href="#install">Get RoomKit Code <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+                        <a class="text-link" href="https://github.com/roomkit-live/roomkit-code">Read the source <svg aria-hidden="true"><use href="#arrow-up"/></svg></a>
+                    </div>
+                </div>
+                <div class="closing-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
             </div>
         </section>
     </main>
