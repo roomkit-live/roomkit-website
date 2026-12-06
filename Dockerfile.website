@@ -61,6 +61,10 @@ server {
         default_type text/plain;
     }
 
+    location = /code/install {
+        return 302 https://github.com/roomkit-live/roomkit-code/releases/latest/download/install.sh;
+    }
+
     # Use X-Forwarded-Proto from reverse proxy for correct redirect scheme
     set $redirect_scheme $scheme;
     if ($http_x_forwarded_proto) {
