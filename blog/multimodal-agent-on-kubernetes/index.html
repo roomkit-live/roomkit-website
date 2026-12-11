@@ -264,7 +264,7 @@ locate_agent()
 <span class="cm"># agent reply</span>
 I&rsquo;m running on pod worker-69888767b7-k586d. Three workers share the load.</code></pre>
 
-            <p>Compare it with <code>kubectl get pods -o wide</code>. On its side, the gateway reads from Redis which worker holds the room; in rehearsal mode, the load test checks that the two agree.</p>
+            <p>Compare it with <code>kubectl get pods -o wide</code>. Independently, the gateway reads from Redis which worker holds the room; in rehearsal mode, the load test checks that the two agree.</p>
 
             <h3>Switch Pods, Even by Voice</h3>
 
@@ -285,7 +285,7 @@ self.backend
 
             <h3>Ask How It Works</h3>
 
-            <p>&ldquo;Explain the platform&rdquo; makes the agent activate the <code>roomkit-platform</code> skill: a <code>SKILL.md</code> folder in the repository&rsquo;s <code>skills/</code>, discovered at startup by roomkit-ai&rsquo;s <code>SkillRegistry</code>. It covers rooms, channels, turns, gateways, workers, placement and failures, and keeps the measured numbers in <code>references/measurements.md</code>. When the question comes through the voice, the skill asks for sentences meant to be spoken, without lists or formatting.</p>
+            <p>&ldquo;Explain the platform&rdquo; makes the agent activate the <code>roomkit-platform</code> skill: a folder under the repository&rsquo;s <code>skills/</code>, whose <code>SKILL.md</code> roomkit-ai&rsquo;s <code>SkillRegistry</code> discovers at startup. It covers rooms, channels, turns, gateways, workers, placement and failures, and keeps the measured numbers in <code>references/measurements.md</code>. When the question comes through the voice, the skill asks for sentences meant to be spoken, without lists or formatting.</p>
 
             <h3>Watch the Cluster Work</h3>
 
