@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>One Room, Many Pods: A Multimodal RoomKit Agent on Kubernetes - RoomKit Blog</title>
+    <meta name="description" content="An open-source RoomKit demo on k3s: one conversation for text, voice and images. Gateways hold the rooms, stateless Rust workers run every agent turn, and losing a worker does not lose the conversation.">
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://www.roomkit.live/blog/multimodal-agent-on-kubernetes/">
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="One Room, Many Pods: A Multimodal RoomKit Agent on Kubernetes">
+    <meta property="og:description" content="Type, talk, show a photo, ask for a drawing: one RoomKit room on k3s. Gateways hold the conversation, a pool of Rust workers runs every turn, and a killed worker costs a pause, not the conversation.">
+    <meta property="og:image" content="https://www.roomkit.live/og-image.png">
+    <meta property="og:url" content="https://www.roomkit.live/blog/multimodal-agent-on-kubernetes/">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="RoomKit">
+    <meta property="article:published_time" content="2026-12-11">
+    <meta property="article:author" content="Sylvain Boily">
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="One Room, Many Pods: A Multimodal RoomKit Agent on Kubernetes">
+    <meta name="twitter:description" content="Type, talk, show a photo, ask for a drawing: one RoomKit room on k3s. Gateways hold the conversation, Rust workers run every turn, and a killed worker does not lose it.">
+    <meta name="twitter:image" content="https://www.roomkit.live/og-image.png">
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+
+    <!-- Styles: shell.css comes last so the shared header and footer look the same everywhere -->
+    <link rel="stylesheet" href="/css/blog.css?v=bc9d93048d53">
+    <link rel="stylesheet" href="/css/shell.css?v=631c9c1b4812">
+    <script src="/js/site.js?v=e82daae15ed8" defer></script>
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        "headline": "One Room, Many Pods: A Multimodal RoomKit Agent on Kubernetes",
+        "description": "An open-source RoomKit demo on k3s: one conversation for text, voice and images. Gateways hold the rooms, stateless Rust workers run every agent turn, and losing a worker does not lose the conversation.",
+        "datePublished": "2026-12-11",
+        "author": {
+            "@type": "Person",
+            "name": "Sylvain Boily"
+        },
+        "publisher": {
+            "@type": "Organization",
+            "name": "RoomKit",
+            "url": "https://www.roomkit.live"
+        },
+        "url": "https://www.roomkit.live/blog/multimodal-agent-on-kubernetes/",
+        "mainEntityOfPage": "https://www.roomkit.live/blog/multimodal-agent-on-kubernetes/"
+    }
+    </script>
+</head>
+<body>
+    <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="roomkit-mark" viewBox="0 0 32 32">
+            <rect x="2" y="2" width="28" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="2"/>
+            <rect x="7" y="7" width="8" height="8" rx="2" fill="currentColor"/>
+            <rect x="17" y="7" width="8" height="8" rx="2" fill="currentColor" opacity=".65"/>
+            <rect x="7" y="17" width="8" height="8" rx="2" fill="currentColor" opacity=".65"/>
+            <rect x="17" y="17" width="8" height="8" rx="2" fill="currentColor" opacity=".3"/>
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24">
+            <path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </symbol>
+    </svg>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+        <div class="shell header-inner">
+            <a class="brand" href="/" aria-label="roomkit. home">
+                <svg aria-hidden="true"><use href="#roomkit-mark"/></svg>
+                <span>roomkit<span class="brand-dot">.</span></span>
+            </a>
+            <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>menu <span aria-hidden="true">+</span></button>
+            <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+                <a href="/docs/">docs</a>
+                <a href="/assistant/">assistant</a>
+                <a href="/code/">code</a>
+                <a href="https://github.com/roomkit-live/roomkit">github</a>
+                <a class="button button-dark nav-cta" href="/#start-building">start building <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main">
+
+    <!-- Article Header -->
+    <header class="blog-article-header">
+        <div class="container">
+            <a href="/blog/" class="blog-back-link">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
+                    <path d="M16 10H4M4 10L9 5M4 10L9 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Back to blog
+            </a>
+            <h1>One Room, Many Pods: A Multimodal RoomKit Agent on Kubernetes</h1>
+            <div class="blog-meta">
+                <span>December 11, 2026</span>
+                <span>&middot;</span>
+                <span>15 min read</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Article Content -->
+    <article class="blog-article">
+        <div class="container">
+
+            <p>One tab, one conversation. You type a question, you talk, you drop in a photo, you ask for a drawing, and everything lands in the same RoomKit room. Behind the tab runs a small Kubernetes platform: gateways hold the rooms and the calls, and every agent turn, typed or spoken, runs on a pool of stateless Rust workers. Each layer scales on its own, and losing a worker does not lose the conversation.</p>
+
+            <p>The demo is open source under the MIT license: <a href="https://github.com/sboily/roomkit-k3s-demo" target="_blank" rel="noopener">roomkit-k3s-demo</a>. It is built on <a href="https://github.com/roomkit-live/roomkit-rs" target="_blank" rel="noopener">roomkit-rs</a>, the Rust implementation of RoomKit, runs on k3s on a laptop, and starts with one command. By default it needs no API key: a local stand-in imitates OpenAI, so you can rehearse and load-test for free. With a key, GPT-Live 1.1 listens and speaks, GPT-6.1 Terra does the thinking, and the drawings come from the Images API.</p>
+
+            <h2>What You Can Do in One Tab</h2>
+
+            <p>The page is a chat with a talk button. Top right, one chip per worker in the pool; the highlighted chip is the worker that holds your room. After each answer, the page notes the worker that served the turn.</p>
+
+            <ul>
+                <li><strong>Type.</strong> The agent answers in your language.</li>
+                <li><strong>Ask where it runs.</strong> The <code>locate_agent</code> tool returns the pod, its node, its IP, its uptime, the model and the pool size.</li>
+                <li><strong>Ask it to switch pods.</strong> <code>switch_pod</code> picks another worker, the highlighted chip moves, and the next turn runs there with the whole history.</li>
+                <li><strong>Ask how the platform works.</strong> The agent activates the <code>roomkit-platform</code> skill and answers from it.</li>
+                <li><strong>Show an image.</strong> Button, drag and drop, or paste. The browser scales it down to 1280&nbsp;px, then the agent sees it.</li>
+                <li><strong>Ask for a drawing</strong>, typed or spoken: the image arrives in the chat.</li>
+                <li><strong>Talk.</strong> The button opens a WebRTC call. GPT-Live can interrupt and be interrupted, and both sides are written into the chat as they speak.</li>
+            </ul>
+
+            <p>The voice thinks on the same worker as the chat. Ask it out loud what it just drew from a typed request, or tell it to switch pods: the next spoken answer comes from another pod, and the call stays up.</p>
+
+            <h2>Why an Agent Is Not a Stateless API</h2>
+
+            <p>The reflex on Kubernetes is one container, one Deployment, one HPA. That works well for a stateless REST API. A conversational agent ticks the three boxes Kubernetes likes least:</p>
+
+            <ul>
+                <li><strong>Long-lived connections.</strong> A WebSocket for text and images, a WebRTC session for voice. They stay bound to one pod for the whole conversation.</li>
+                <li><strong>Shared state.</strong> Every reply depends on what was typed, said or shown before.</li>
+                <li><strong>Long turns.</strong> A turn waits on the model and calls tools, often for several seconds, while the CPU stays low.</li>
+            </ul>
+
+            <p>In a single Deployment, connections, state and compute replicate together, and every restart takes all three down. The demo separates them along a line RoomKit already draws:</p>
+
+            <blockquote>
+                <p>The room holds the conversation. The turn is a unit of work that can run on any worker.</p>
+            </blockquote>
+
+            <p>Gateways hold the connections and the rooms, so they scale with connections. Workers run the turns, so they scale with turns. Every turn request carries the room&rsquo;s last 50 events, and images stay in Redis, so a worker has no conversation memory to lose.</p>
+
+            <h2>The Architecture</h2>
+
+            <pre class="ascii-diagram">              browser
+               │    │
+     WebSocket │    │ WebRTC audio, Opus
+ text, images, │    ▼
+           SDP │  coturn  TURN over TCP,
+               │    │     then the pod network
+               ▼    ▼
+   ┌─────────────────────────────┐
+   │ gateway ×2                  │ ◄──► GPT-Live 1.1
+   │ rooms, history, voice calls │      listens and speaks
+   └─────────────────────────────┘
+           turn request │   ▲ answers,
+      + last 50 events  ▼   │ drawings
+   ┌─────────────────────────────┐
+   │ Redis                       │
+   │ registry, placement, turns, │
+   │ heartbeats, images for 1 h  │
+   └─────────────────────────────┘
+                        │   ▲
+                        ▼   │
+   ┌─────────────────────────────┐
+   │ workers ×N                  │ ───► GPT-6.1 Terra, Responses API
+   │ agent, tools, skill         │ ───► Images API
+   └─────────────────────────────┘</pre>
+
+            <p>In rehearsal mode, five Deployments run in the <code>roomkit-demo</code> namespace: the gateways, the workers, Redis, a coturn relay, and the OpenAI stand-in. Everything but Redis runs from one image: a single Rust binary that starts as <code>gateway</code>, <code>worker</code> or <code>fixture</code> depending on its argument, with coturn installed beside it.</p>
+
+            <ul>
+                <li><strong>The browser</strong> opens a WebSocket to a gateway. It carries the chat, the photos, and the SDP offer and answer of the call. The audio travels as a two-way Opus track over WebRTC, through coturn over TCP, then over the pod network to the gateway&rsquo;s private IP. Locally, only ports 8080 and 3478 are published.</li>
+                <li><strong>The gateway</strong> (two replicas) creates a room in its memory when the WebSocket opens, and attaches three channels: <code>chat</code>, <code>voice</code> and <code>assistant</code>, the agent. It relays the call&rsquo;s audio to a GPT-Live session.</li>
+                <li><strong>Redis</strong>, through the <code>RedisTurnBackend</code> from roomkit-providers, carries the turns and the heartbeats and holds the worker registry RoomKit reads to place each turn. It also keeps images for one hour.</li>
+                <li><strong>The workers</strong> run the agent: an <code>AiChannel</code> on GPT-6.1 Terra through the Responses API, the only API through which Terra accepts tools, with three tools and one skill. They are the only pods that call Terra and the image model: all the thinking, typed or spoken, happens there.</li>
+            </ul>
+
+            <p>Placement is sticky. A room&rsquo;s first turn goes to the online workers in turn, round-robin per gateway; its next turns stay on the same worker as long as that worker answers. After you add workers, new tabs land on the new pods while existing rooms stay where they are.</p>
+
+            <h3>Two Roles, One Binary</h3>
+
+            <p>There is no distribution code in the application. The gateway declares that an assistant takes part in its rooms, without running it; each worker announces that it can host the assistant. RoomKit handles placement, monitoring and result delivery. Abridged from <code>src/gateway.rs</code> and <code>src/worker.rs</code>:</p>
+
+            <pre><code class="code-content"><span class="cm">// Gateway: owns the room, declares the agent, runs no model</span>
+<span class="kw">let</span> kit = RoomKit::new(RoomKitOptions {
+    turn_backend: Some(TurnBackendHandle::new(Arc::new(backend.clone()))),
+    ..Default::default()
+});
+kit.register_channel(ChannelDeclaration {
+    identity: Some(AgentIdentity::default()),
+    ..ChannelDeclaration::new(<span class="st">"assistant"</span>.parse()?)
+})?;
+
+<span class="cm">// Worker: hosts the agent and serves its turns</span>
+<span class="kw">let</span> executor = TurnExecutor::new(
+    new_agent, <span class="cm">// builds an AiChannel: Terra, tools, skill</span>
+    TurnExecutorOptions {
+        executor_id: Some(id.clone()),
+        hosts: Some([<span class="st">"assistant"</span>.into()].into()),
+        ..Default::default()
+    },
+)?;
+backend.serve(executor.clone()).<span class="kw">await</span>?;</code></pre>
+
+            <p>Both roles build their <code>RedisTurnBackend</code> with the same key prefix in <code>main.rs</code>. What is left in the application is what is specific to it: the browser transport, the providers and the tools.</p>
+
+            <h3>Voice: GPT-Live Speaks, the Agent Thinks</h3>
+
+            <p>An audio session is a continuous stream tied to its connection, so GPT-Live stays on the gateway, beside the WebRTC call. It runs in a <code>RealtimeVoiceChannel</code> in integrator mode: it listens and speaks, full duplex, but whenever it needs to think or act, it delegates to the application.</p>
+
+            <p>The gateway&rsquo;s <code>ReasoningBackend</code> is a few dozen lines. It turns each delegation into a RoomKit instruction addressed to the room&rsquo;s agent, carrying what was said since the previous delegation:</p>
+
+            <pre><code class="code-content"><span class="kw">let mut</span> message =
+    InboundMessage::new(<span class="st">"chat"</span>.parse()?, <span class="st">"guest"</span>, TextContent::new(&amp;words));
+message.event_type = EventType::Instruction;
+message.addressed_to = Some(vec![<span class="st">"assistant"</span>.parse()?]);
+<span class="kw">let</span> result = kit
+    .process_inbound(message, ProcessInboundOptions {
+        room_id: Some(room.clone()),
+        ..Default::default()
+    })
+    .<span class="kw">await</span>?;</code></pre>
+
+            <p>RoomKit places the instruction on the worker that holds the room, exactly like a typed message. The room never stores or broadcasts the instruction, only the agent&rsquo;s answer, which points back to it through <code>responds_to</code>. The gateway reads that answer and hands it to GPT-Live, which speaks it.</p>
+
+            <p>The voice channel is attached with <code>Transport</code> visibility: its transcripts appear in the chat without triggering turns of their own. Chat and voice share one agent, one history and one pod. When the agent switches pods, the voice switches brains mid-conversation.</p>
+
+            <h3>Images Travel by Reference</h3>
+
+            <p>Images never travel inside turns. When you send a photo, the gateway checks its type from its first bytes (PNG, JPEG, WebP or GIF), stores the bytes in Redis for an hour, and the room only carries a <code>media://&lt;id&gt;</code> reference. At turn time, the worker reads the image back through roomkit-ai&rsquo;s <code>ImageResolver</code>, which only resolves images stored for the room the turn belongs to.</p>
+
+            <p>Drawings go the other way. The worker calls the Images API and stores the result in Redis, then has to publish it into a room it does not own. <code>roomkit::current_turn_host()</code> gives it the gateway that does, without the worker knowing which one:</p>
+
+            <pre><code class="code-content"><span class="kw">let</span> image = images.draw(&amp;room, &amp;prompt).<span class="kw">await</span>.map_err(failed)?;
+<span class="cm">// The worker does not own the room: the gateway commits and delivers the event.</span>
+host.send_event(&amp;room, &amp;channel, image, SendEventOptions::default())
+    .<span class="kw">await</span>
+    .map_err(failed)?;</code></pre>
+
+            <p>Any gateway then serves the picture at <code>/media/&lt;id&gt;</code>.</p>
+
+            <h2>Five Moments on Stage</h2>
+
+            <p>The demo was built for a talk, and each of these steps shows one property of the platform.</p>
+
+            <h3>&ldquo;Which Pod Are You Running On?&rdquo;</h3>
+
+            <p>A question whose answer the audience can check, and that has to change when you touch the cluster. The model calls <code>locate_agent</code>; the handler returns the pod name, plus the node and the IP from the Kubernetes downward API, the pod&rsquo;s uptime, the model, and the online workers read from RoomKit&rsquo;s registry. Observed on the cluster with GPT-6.1 Terra:</p>
+
+            <pre><code class="code-content"><span class="cm"># tool call</span>
+locate_agent()
+<span class="cm"># tool result</span>
+{<span class="st">"pod"</span>: <span class="st">"worker-69888767b7-k586d"</span>, <span class="st">"node"</span>: <span class="st">"k3d-roomkit-demo-server-0"</span>, <span class="st">"workers_in_pool"</span>: 3, &hellip;}
+<span class="cm"># agent reply</span>
+I&rsquo;m running on pod worker-69888767b7-k586d. Three workers share the load.</code></pre>
+
+            <p>Compare it with <code>kubectl get pods -o wide</code>. On its side, the gateway reads from Redis which worker holds the room; in rehearsal mode, the load test checks that the two agree.</p>
+
+            <h3>Switch Pods, Even by Voice</h3>
+
+            <p>Start with a single worker and say &ldquo;switch pod&rdquo;: the agent answers that it is alone in the pool and suggests the command to add workers. A good moment to run it live:</p>
+
+            <pre><code class="code-content">./demo kube scale deployment/worker --replicas=3</code></pre>
+
+            <p>The two new chips appear on the page as soon as the pods are ready. Ask again where the agent runs: same worker as before, because placement is sticky. Then say &ldquo;switch pod&rdquo; once more. <code>switch_pod</code> records another worker as the room&rsquo;s holder in RoomKit&rsquo;s registry:</p>
+
+            <pre><code class="code-content"><span class="cm">// switch_pod: the room's next turn runs on `to`</span>
+self.backend
+    .registry()
+    .hold(<span class="st">"assistant"</span>, room.as_str(), &amp;format!(<span class="st">"{node}:{to}"</span>))
+    .<span class="kw">await</span>
+    .map_err(failed)?;</code></pre>
+
+            <p>The current turn ends there. The next placement reads the registry, as it would after a failure, and the room&rsquo;s next turn runs on the new pod with the whole history. With the call still open, the voice has just changed brains without hanging up.</p>
+
+            <h3>Ask How It Works</h3>
+
+            <p>&ldquo;Explain the platform&rdquo; makes the agent activate the <code>roomkit-platform</code> skill: a <code>SKILL.md</code> folder in the repository&rsquo;s <code>skills/</code>, discovered at startup by roomkit-ai&rsquo;s <code>SkillRegistry</code>. It covers rooms, channels, turns, gateways, workers, placement and failures, and keeps the measured numbers in <code>references/measurements.md</code>. When the question comes through the voice, the skill asks for sentences meant to be spoken, without lists or formatting.</p>
+
+            <h3>Watch the Cluster Work</h3>
+
+            <p>In a second terminal, <code>./demo logs</code> follows the gateway and worker logs live, one line per event, labeled with the pod&rsquo;s role and suffix and the first eight characters of the room id. You see each chat message and each voice delegation become a turn, the worker that starts it, every tool call with its arguments and result, the model&rsquo;s latency and token counts, the pod that served the turn and, after a switch, the room&rsquo;s new holder. Pods that start or restart during the demo join the stream.</p>
+
+            <h3>Kill a Worker Mid-Turn</h3>
+
+            <p>With at least two workers, note the highlighted pod on the page, ask a question, and while the turn runs, crash that pod:</p>
+
+            <pre><code class="code-content">./demo chaos &lt;pod suffix&gt;   <span class="cm"># SIGKILL this pod once, e.g. ./demo chaos k586d</span>
+./demo chaos                <span class="cm"># SIGKILL a random worker every 20 s, until Ctrl-C</span>
+./demo chaos --every 10</code></pre>
+
+            <p><code>chaos</code> kills the process with SIGKILL, the way a panic or the OOM killer would: no graceful shutdown. On k3d it kills the process on the node, and Kubernetes restarts the container under the same pod name; on another cluster it force-deletes the pod.</p>
+
+            <p>After 10 seconds without a heartbeat, RoomKit&rsquo;s default <code>heartbeat_timeout</code>, the worker is declared lost. The gateway owns the room and the user&rsquo;s message is already in it, so the gateway asks the agent to answer it again, on a live worker, with the history. The page notes &ldquo;turn lost with its worker &middot; replaying on a live worker&rdquo;. A turn sent to a worker that died at rest gets the same treatment.</p>
+
+            <p>Measured in OpenAI mode: the replayed answer arrived 14.0&nbsp;s after the question, with no error, and the container was back in 2.0&nbsp;s. Most of that wait is the heartbeat timeout, which can be tuned. A second crash within a minute waits for Kubernetes&rsquo; back-off, 13&nbsp;s.</p>
+
+            <p>A graceful shutdown is quieter. On SIGTERM (<code>./demo kube delete pod</code>, a scale down, a rolling update), the worker finishes its running turns before leaving the registry, and nothing needs replaying: after a graceful deletion, the room&rsquo;s next 6 turns were served by another worker without error. The one pod not to target is a gateway. It holds its rooms and calls in memory, so crashing it ends its conversations.</p>
+
+            <h2>Rehearsal Mode: Simulate the Provider, Not the Platform</h2>
+
+            <p>The default <code>fixture</code> mode needs no key and costs nothing. An in-cluster service imitates the three OpenAI APIs the demo calls, at the protocol level:</p>
+
+            <ul>
+                <li><strong>Responses</strong>, for the workers&rsquo; agent: depending on the request, it calls <code>locate_agent</code>, <code>switch_pod</code>, the platform skill or <code>generate_image</code>, then reports the tool&rsquo;s result. A message with an image gets a one-line description.</li>
+                <li><strong>Images</strong> always returns the same lighthouse.</li>
+                <li><strong>GPT-Live</strong> waits for a quarter second of sound followed by a pause, &ldquo;hears&rdquo; a question, delegates it to the application, then speaks the worker&rsquo;s answer as an 880&nbsp;Hz tone. It alternates between two questions: which pod the agent runs on, and a lighthouse to draw.</li>
+            </ul>
+
+            <p>Everything else is real: the browser, WebRTC, TURN, the pods, Redis, the RoomKit engine, placement and the tool loop. That makes the fixture good for rehearsing a talk, for CI, and for load tests that measure the platform rather than the model. Every load number below comes from this mode.</p>
+
+            <h2>Measured Numbers</h2>
+
+            <p>Measured on December 11, 2026, on a laptop: k3s on ARM64 in a Docker VM with 4 vCPUs, two gateways, fixture mode. The first comparison runs the same mixed load against one worker, then three:</p>
+
+            <pre><code class="code-content">uv run scripts/load.py --rooms 40 --concurrency 8 --turns 2 --voice-percent 25
+./demo kube scale deployment/worker --replicas=3
+./demo kube rollout status deployment/worker
+uv run scripts/load.py --rooms 40 --concurrency 8 --turns 2 --voice-percent 25 \
+    --min-workers 3</code></pre>
+
+            <p>The generator runs a closed loop: each conversation waits for its answer before the next turn. Of 40 rooms, 30 write over the chat WebSocket and 10 talk in real time over WebRTC, with aiortc. It checks every answer: the right room, the pod named by the tool matching the worker that served the turn, and for voice the frequency of the answering tone. It exits non-zero if a session fails, a turn is missing, or fewer workers than <code>--min-workers</code> served turns, so it can gate a CI job.</p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Run</th>
+                        <th>Result</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>40 mixed rooms, 1 worker</strong></td>
+                        <td>80 of 80 turns in 15.9&nbsp;s: 60 text and 20 voice, all on the worker. Chat p95 46&nbsp;ms, voice p95 550&nbsp;ms.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>40 mixed rooms, 3 workers</strong></td>
+                        <td>80 of 80 turns in 15.9&nbsp;s, split 24, 28 and 28 across the workers, text and voice together. Chat p95 45&nbsp;ms, voice p95 550&nbsp;ms.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>5,000 text rooms, HPA</strong></td>
+                        <td>30,000 of 30,000 turns in 48&nbsp;s: 621 turns per second, p95 55&nbsp;ms. Workers went 1 &rarr; 4 &rarr; 8 in 30&nbsp;s.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Graceful deletion of a worker</strong></td>
+                        <td>The room&rsquo;s next 6 turns served by another worker, with no error.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>SIGKILL mid-turn, OpenAI mode</strong></td>
+                        <td>Turn replayed on a live worker: answer 14.0&nbsp;s after the question, no error. Container back in 2.0&nbsp;s.</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <p>Chat latency runs from sending the text to the agent&rsquo;s answer in the right room. Voice latency runs from the end of the question to audible audio at the client, ICE negotiation excluded. The fixture waits for 400&nbsp;ms of silence before treating a question as finished, like an end-of-speech detector, and that wait is part of the measurement. The remaining 150&nbsp;ms or so is the platform: the delegation, the turn on a worker and the way back to GPT-Live.</p>
+
+            <p>Read the mixed runs for what they are: 15.9&nbsp;s with one worker and with three. They show how conversations are placed, not a capacity gain. With a simulated model, one worker is enough.</p>
+
+            <p>The sustained run exercises the autoscaler:</p>
+
+            <pre><code class="code-content">./demo kube apply -f k8s/hpa.yaml
+./demo kube get hpa -w
+uv run scripts/load.py --rooms 5000 --concurrency 32 --turns 6 --voice-percent 0</code></pre>
+
+            <p>The HPA targets 65% of the worker&rsquo;s CPU request, which is 100 millicores, between 1 and 8 replicas, and depends on Metrics Server. It reached the maximum in 30&nbsp;s, all eight workers served turns, and the two gateways split the 5,000 rooms 2,493 and 2,507. That number has limits too: it is text with a simulated model, so the CPU it measures is RoomKit&rsquo;s and the protocol&rsquo;s.</p>
+
+            <p>With OpenAI, on the same cluster: a text answer in 2.1&nbsp;s, a drawing in 10 to 13&nbsp;s, a photo described in 1.6&nbsp;s, a voice session ready in 1 to 2&nbsp;s, and a delegated voice turn handled by the worker in 2.5 to 3.5&nbsp;s.</p>
+
+            <h2>What the Demo Deliberately Simplifies</h2>
+
+            <p>The demo shows an architecture, not a production-ready platform. Here is what you would change before production:</p>
+
+            <ul>
+                <li><strong>Gateway state.</strong> The room history and the voice session live in the gateway&rsquo;s memory: restarting a gateway drops its calls and loses their history. Persist the room and support client reconnection.</li>
+                <li><strong>Autoscaling.</strong> CPU does not see the wait on the model. With a real model a worker mostly waits on the network, so drive workers on in-flight turns or latency, with KEDA or a custom metric, and gateways on voice sessions.</li>
+                <li><strong>Replayed turns.</strong> A crashed worker&rsquo;s turn is replayed after 10&nbsp;s of silence. Shorten the heartbeat, and make tools idempotent: a replayed turn may call them again.</li>
+                <li><strong>Shutdowns.</strong> Align <code>terminationGracePeriodSeconds</code> with the longest turn so the drain can finish.</li>
+                <li><strong>Redis.</strong> It holds the registry, the turns and the images: make it highly available, and move images to object storage.</li>
+                <li><strong>Access control.</strong> Put HTTPS and WSS in front of the gateway, authenticate sessions, and hand out short-lived TURN credentials: the demo gives one static TURN password to every browser that loads the page. Model quotas and TURN bandwidth stay shared across pods.</li>
+            </ul>
+
+            <h2>Run It Yourself</h2>
+
+            <p>You need Docker with Buildx, kubectl, OpenSSL and curl. If k3d is missing, the launcher downloads version 5.9.0 into <code>.tools/</code> and checks its SHA-256. The load generator uses <code>uv</code>. Ports 8080 and 3478 must be free.</p>
+
+            <pre><code class="code-content">git clone https://github.com/sboily/roomkit-k3s-demo
+<span class="kw">cd</span> roomkit-k3s-demo
+./demo up      <span class="cm"># fixture mode: no key, no bill</span></code></pre>
+
+            <p><code>./demo up</code> creates a k3s cluster named <code>roomkit-demo</code> with k3d, builds the image for your machine&rsquo;s architecture, imports it and deploys. The first run compiles the Rust dependencies; later runs reuse the Docker cache. Open <code>http://127.0.0.1:8080</code>, then drive it from another terminal:</p>
+
+            <pre><code class="code-content"><span class="cm"># gateway and worker logs, live</span>
+./demo logs
+<span class="cm"># add workers</span>
+./demo kube scale deployment/worker --replicas=3
+<span class="cm"># SIGKILL a random worker every 20 s</span>
+./demo chaos
+<span class="cm"># delete the cluster</span>
+./demo down</code></pre>
+
+            <p>To talk to OpenAI, pass the key in a file or in <code>OPENAI_API_KEY</code>. The launcher stores it in the <code>openai</code> Kubernetes Secret, which the gateways and the workers read server side:</p>
+
+            <pre><code class="code-content">MODE=openai OPENAI_KEY_FILE=~/.secrets/openai ./demo up</code></pre>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Role</th>
+                        <th>Default model</th>
+                        <th>Variable</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Voice: listening and speaking</strong></td>
+                        <td><code>gpt-live-1.1</code>, voice <code>brise</code></td>
+                        <td><code>LIVE_MODEL</code>, <code>LIVE_VOICE</code></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Agent: chat and the voice&rsquo;s reasoning</strong></td>
+                        <td><code>gpt-6.1-terra</code></td>
+                        <td><code>REASONING_MODEL</code></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Drawing</strong></td>
+                        <td><code>gpt-image-2.6-flare</code>, <code>medium</code> quality</td>
+                        <td><code>IMAGE_MODEL</code>, <code>IMAGE_QUALITY</code></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <p>In OpenAI mode, the voice you hear is synthetic and the images are AI-generated. On another cluster, publish the image where every node can pull it, run <code>IMAGE=&hellip; MODE=openai ./demo deploy</code>, then <code>./demo forward</code>; the README covers NodePorts and SSH tunnels.</p>
+
+            <p>The talk itself ships in the repository as HTML slides, &ldquo;Your agents, cloud native&rdquo;, in English (<code>presentation/index.html</code>) and French (<code>presentation/fr.html</code>). The deck works offline: the arrow keys change slides, <strong>S</strong> shows the contents, <strong>N</strong> the speaker notes, <strong>P</strong> opens a presenter view with the next slide and a timer, and <strong>F</strong> goes full screen. The notes carry the stage directions for each demo.</p>
+
+            <h2>The Room Holds, the Turn Moves</h2>
+
+            <p>Separate the room, tied to connections, from the turn, a computation you can move, and scale each on its own resource: gateways with connections, workers with turns. RoomKit provides both sides and the protocol between them, so the demo&rsquo;s own code is about the browser, the providers and the tools.</p>
+
+            <p>The demo is on <a href="https://github.com/sboily/roomkit-k3s-demo" target="_blank" rel="noopener">GitHub</a> under the MIT license, and the framework it runs on is <a href="https://github.com/roomkit-live/roomkit-rs" target="_blank" rel="noopener">roomkit-rs</a>. The Python package documents the same model in two guides: <a href="/docs/guides/turn-backend-redis/">agent turns in another process</a> and <a href="/docs/guides/reasoning-delegation/">reasoning delegation with GPT-Live</a>.</p>
+
+        </div>
+    </article>
+    </main>
+
+    <footer class="site-footer shell">
+        <div class="footer-main">
+            <div class="footer-brand">
+                <a class="brand" href="/" aria-label="roomkit. home"><svg aria-hidden="true"><use href="#roomkit-mark"/></svg><span>roomkit<span class="brand-dot">.</span></span></a>
+                <p>Open-source framework for multi-channel conversations.</p>
+            </div>
+            <nav class="footer-links" aria-label="Footer">
+                <div class="footer-column">
+                    <h3>documentation</h3>
+                    <a href="/docs/">getting started</a>
+                    <a href="/docs/features/">features</a>
+                    <a href="/docs/api/">api reference</a>
+                </div>
+                <div class="footer-column">
+                    <h3>resources</h3>
+                    <a href="/blog/">blog</a>
+                    <a href="https://roomkit-live.github.io/roomkit-models/">models</a>
+                    <a href="/llms.txt">llms.txt</a>
+                    <a href="https://github.com/roomkit-live/roomkit/blob/main/AGENTS.md">agents.md</a>
+                    <a href="/docs/mcp/">mcp integration</a>
+                    <a href="/docs/roomkit-rfc/">rfc</a>
+                </div>
+                <div class="footer-column">
+                    <h3>community</h3>
+                    <a href="https://github.com/roomkit-live/">github</a>
+                    <a href="https://github.com/roomkit-live/roomkit/issues">issues</a>
+                    <a href="https://pypi.org/project/roomkit/">pypi</a>
+                    <a href="https://github.com/roomkit-live/roomkit-rs">rust</a>
+                </div>
+            </nav>
+        </div>
+        <div class="footer-bottom"><p>&copy; 2026 RoomKit. MIT License.</p></div>
+    </footer>
+</body>
+</html>

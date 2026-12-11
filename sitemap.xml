@@ -171,6 +171,11 @@
         <priority>0.7</priority>
     </url>
     <url>
+        <loc>https://www.roomkit.live/blog/multimodal-agent-on-kubernetes/</loc>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
         <loc>https://www.roomkit.live/blog/roomkit-meets-buzz/</loc>
         <changefreq>monthly</changefreq>
         <priority>0.7</priority>
